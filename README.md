@@ -21,7 +21,7 @@ Configure `backend/.env` (already created from `backend/.env.example`):
 
 Start the backend server:
 ```bash
-npm run dev
+node server.js || nodemon
 ```
 Run backend API tests:
 ```bash

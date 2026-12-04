@@ -35,3 +35,5 @@ npm install
 npm run dev
 ```
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` requests to `http://localhost:5000`.
+
+<!-- Add chatbot -->

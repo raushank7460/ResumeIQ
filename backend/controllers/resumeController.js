@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Resume = require('../models/Resume');
 const { extractResumeText } = require('../utils/resumeParser');
-const { analyzeResumeWithAI } = require('../utils/aiService');
+const { analyzeResumeWithAI, chatWithAI } = require('../utils/aiService');
 
 const analyzeResume = async (req, res, next) => {
   try {
@@ -89,4 +89,35 @@ const deleteResume = async (req, res, next) => {
   }
 };
 
-module.exports = { analyzeResume, getResumeHistory, getResumeById, deleteResume };
+const chatWithResumeAI = async (req, res, next) => {
+  try {
+    const { message, resumeId, history } = req.body;
+
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Message is required.' });
+    }
+
+    if (message.trim().length > 1000) {
+      return res.status(400).json({ success: false, message: 'Message cannot exceed 1000 characters.' });
+    }
+
+    let resumeContext = null;
+    if (resumeId && mongoose.Types.ObjectId.isValid(resumeId)) {
+      resumeContext = await Resume.findOne({ _id: resumeId, userId: req.user._id });
+    }
+
+    const reply = await chatWithAI({ message, resumeContext, history });
+
+    return res.status(200).json({ success: true, reply });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+module.exports = {
+  analyzeResume,
+  getResumeHistory,
+  getResumeById,
+  deleteResume,
+  chatWithResumeAI,
+};

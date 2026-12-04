@@ -26,3 +26,8 @@ export const deleteResumeAnalysis = async (id) => {
   const { data } = await api.delete(`/resume/${id}`);
   return data;
 };
+
+export const sendChatMessage = async (payload) => {
+  const { data } = await api.post('/resume/chat', payload);
+  return data;
+};

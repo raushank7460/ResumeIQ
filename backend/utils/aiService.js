@@ -1,121 +1,3 @@
-// const createError = require('./createError');
-// const { extractJsonFromText, validateResumeAnalysis } = require('./validateResumeAnalysis');
-
-// const buildAnalysisPrompt = (resumeText, fileName) => `You are an expert resume reviewer and ATS specialist.
-// Analyze the following resume and return ONLY a valid JSON object matching the exact schema below.
-
-// STRICT RULES:
-// 1. Base every score and feedback item STRICTLY on the provided resume text.
-// 2. NEVER invent fake work experience, skills, degrees, certifications, projects, or metrics.
-// 3. If a section is missing or weak, score it accurately (0-30 if missing) and note what is missing.
-// 4. Evaluate all 12 areas (summary, technical skills, soft skills, education, work experience, internship experience, projects, certifications, achievements, contact info, grammar/spelling, formatting) and all 8 ATS factors.
-
-// JSON schema (all numeric scores must be integers 0-100):
-// {
-//   "overallScore": 0,
-//   "atsScore": 0,
-//   "sectionScores": {
-//     "summary": 0, "skills": 0, "education": 0, "experience": 0,
-//     "projects": 0, "certifications": 0, "formatting": 0
-//   },
-//   "detailedAnalysis": {
-//     "professionalSummary": "", "technicalSkills": "", "softSkills": "", "education": "",
-//     "workExperience": "", "internshipExperience": "", "projects": "", "certifications": "",
-//     "achievements": "", "contactInformation": "", "grammarAndSpelling": "", "resumeFormatting": ""
-//   },
-//   "atsDetails": {
-//     "structure": 0, "headings": 0, "keywords": 0, "readability": 0,
-//     "consistency": 0, "bulletPoints": 0, "contactInfo": 0, "tablesAndColumns": 0,
-//     "notes": [""]
-//   },
-//   "strengths": [""],
-//   "weaknesses": [""],
-//   "missingInformation": [""],
-//   "grammarIssues": [""],
-//   "recommendations": [""]
-// }
-
-// Filename: ${fileName}
-// Resume text:
-// """
-// ${resumeText}
-// """`;
-
-// const isConfiguredKey = (key) => Boolean(key && key.trim() && !key.trim().startsWith('your_'));
-
-// const callGemini = async (prompt, apiKey) => {
-//   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-//   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-//     model
-//   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-//   const res = await fetch(url, {
-//     method: 'POST',
-//     headers: { 'Content-Type': 'application/json' },
-//     body: JSON.stringify({
-//       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-//       generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-//     }),
-//   });
-
-//   if (!res.ok) {
-//     throw createError(`Gemini AI request failed (${res.status}). Check your API key and quota.`, 502);
-//   }
-
-//   const data = await res.json();
-//   return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-// };
-
-// const callOpenAI = async (prompt, apiKey) => {
-//   const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
-//   const res = await fetch('https://api.openai.com/v1/chat/completions', {
-//     method: 'POST',
-//     headers: {
-//       'Content-Type': 'application/json',
-//       Authorization: `Bearer ${apiKey}`,
-//     },
-//     body: JSON.stringify({
-//       model,
-//       temperature: 0.2,
-//       response_format: { type: 'json_object' },
-//       messages: [
-//         { role: 'system', content: 'You are a precise resume analyzer that outputs valid JSON only.' },
-//         { role: 'user', content: prompt },
-//       ],
-//     }),
-//   });
-
-//   if (!res.ok) {
-//     throw createError(`OpenAI request failed (${res.status}). Check your API key and quota.`, 502);
-//   }
-
-//   const data = await res.json();
-//   return data?.choices?.[0]?.message?.content || '';
-// };
-
-// const analyzeResumeWithAI = async ({ resumeText, fileName }) => {
-//   const prompt = buildAnalysisPrompt(resumeText, fileName);
-//   const provider = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
-//   const geminiKey = process.env.GEMINI_API_KEY;
-//   const openaiKey = process.env.OPENAI_API_KEY;
-
-//   let rawText;
-//   if (provider === 'openai' && isConfiguredKey(openaiKey)) {
-//     rawText = await callOpenAI(prompt, openaiKey);
-//   } else if (isConfiguredKey(geminiKey)) {
-//     rawText = await callGemini(prompt, geminiKey);
-//   } else if (isConfiguredKey(openaiKey)) {
-//     rawText = await callOpenAI(prompt, openaiKey);
-//   } else {
-//     throw createError('AI service is not configured. Set GEMINI_API_KEY or OPENAI_API_KEY in backend/.env.', 503);
-//   }
-
-//   return validateResumeAnalysis(extractJsonFromText(rawText));
-// };
-
-// module.exports = { analyzeResumeWithAI };
-
-
 const createError = require("./createError");
 const {
   extractJsonFromText,
@@ -194,7 +76,7 @@ const isConfiguredKey = (key) =>
   Boolean(key && key.trim() && !key.trim().startsWith("your_"));
 
 // Gemini API
-const callGemini = async (prompt, apiKey) => {
+const callGemini = async (prompt, apiKey, jsonMode = true) => {
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -213,8 +95,8 @@ const callGemini = async (prompt, apiKey) => {
         },
       ],
       generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
+        temperature: jsonMode ? 0.2 : 0.5,
+        ...(jsonMode ? { responseMimeType: "application/json" } : {}),
       },
     }),
   });
@@ -252,7 +134,7 @@ const callGemini = async (prompt, apiKey) => {
 };
 
 // OpenAI API fallback
-const callOpenAI = async (prompt, apiKey) => {
+const callOpenAI = async (prompt, apiKey, jsonMode = true) => {
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -263,12 +145,14 @@ const callOpenAI = async (prompt, apiKey) => {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
-      response_format: { type: "json_object" },
+      temperature: jsonMode ? 0.2 : 0.5,
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       messages: [
         {
           role: "system",
-          content: "You are a precise resume analyzer. Return valid JSON only.",
+          content: jsonMode
+            ? "You are a precise resume analyzer. Return valid JSON only."
+            : "You are ResumeAI Assistant, a concise and helpful resume analysis chatbot.",
         },
         {
           role: "user",
@@ -302,6 +186,31 @@ const callOpenAI = async (prompt, apiKey) => {
   return text;
 };
 
+const runAI = async (prompt, jsonMode = true) => {
+  const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const openaiKey = process.env.OPENAI_API_KEY;
+
+  if (provider === "openai") {
+    if (!isConfiguredKey(openaiKey)) {
+      throw createError("OpenAI API key is missing.", 503);
+    }
+    return callOpenAI(prompt, openaiKey, jsonMode);
+  }
+
+  if (provider === "gemini") {
+    if (isConfiguredKey(geminiKey)) {
+      return callGemini(prompt, geminiKey, jsonMode);
+    }
+    if (isConfiguredKey(openaiKey)) {
+      return callOpenAI(prompt, openaiKey, jsonMode);
+    }
+    throw createError("AI API key is missing. Check backend/.env.", 503);
+  }
+
+  throw createError(`Unsupported AI provider: ${provider}`, 400);
+};
+
 // Main resume analysis function
 const analyzeResumeWithAI = async ({ resumeText, fileName }) => {
   if (!resumeText?.trim()) {
@@ -309,34 +218,43 @@ const analyzeResumeWithAI = async ({ resumeText, fileName }) => {
   }
 
   const prompt = buildAnalysisPrompt(resumeText, fileName);
-  const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
-
-  let rawText;
-
-  if (provider === "openai") {
-    if (!isConfiguredKey(openaiKey)) {
-      throw createError("OpenAI API key is missing.", 503);
-    }
-
-    rawText = await callOpenAI(prompt, openaiKey);
-  } else if (provider === "gemini") {
-    if (isConfiguredKey(geminiKey)) {
-      rawText = await callGemini(prompt, geminiKey);
-    } else if (isConfiguredKey(openaiKey)) {
-      rawText = await callOpenAI(prompt, openaiKey);
-    } else {
-      throw createError("AI API key is missing. Check backend/.env.", 503);
-    }
-  } else {
-    throw createError(`Unsupported AI provider: ${provider}`, 400);
-  }
-
+  const rawText = await runAI(prompt, true);
   const result = extractJsonFromText(rawText);
 
   return validateResumeAnalysis(result);
 };
 
-module.exports = { analyzeResumeWithAI };
+// Chatbot assistant function
+const chatWithAI = async ({ message, resumeContext, history = [] }) => {
+  const recentHistory = Array.isArray(history)
+    ? history
+        .slice(-6)
+        .filter((m) => m && typeof m.text === "string" && m.text.trim())
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text.trim()}`)
+        .join("\n")
+    : "";
+
+  const contextBlock = resumeContext
+    ? `Active Resume Analysis (${resumeContext.originalFileName}):
+Overall Score: ${resumeContext.overallScore}/100 | ATS Score: ${resumeContext.atsScore}/100
+Section Scores: ${JSON.stringify(resumeContext.sectionScores)}
+Strengths: ${(resumeContext.strengths || []).join("; ")}
+Weaknesses: ${(resumeContext.weaknesses || []).join("; ")}
+Missing Information: ${(resumeContext.missingInformation || []).join("; ")}
+Grammar Issues: ${(resumeContext.grammarIssues || []).join("; ")}
+Recommendations: ${(resumeContext.recommendations || []).join("; ")}`
+    : "No specific resume report is currently open.";
+
+  const prompt = `You are ResumeAI Assistant, a concise and practical helper for resume improvement and ATS readiness.
+Never invent fake experience, skills, or credentials. Keep answers clear, brief, and directly helpful.
+
+${contextBlock}
+
+${recentHistory ? `Recent conversation:\n${recentHistory}\n` : ""}User: ${message.trim()}
+Assistant:`;
+
+  const reply = await runAI(prompt, false);
+  return reply.trim();
+};
+
+module.exports = { analyzeResumeWithAI, chatWithAI };

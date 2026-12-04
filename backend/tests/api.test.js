@@ -208,8 +208,20 @@ test('Resume analysis (PDF & DOCX), validation, history, getById, and delete wit
   const user2Cookie = user2Reg.headers.get('set-cookie').split(';')[0];
 
   const originalFetch = global.fetch;
+  let lastChatPrompt = '';
   global.fetch = async (url, options) => {
     if (String(url).includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(options.body);
+      const isJsonMode = payload?.generationConfig?.responseMimeType === 'application/json';
+      if (!isJsonMode) {
+        lastChatPrompt = payload?.contents?.[0]?.parts?.[0]?.text || '';
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Focus on adding metrics to your experience bullets.' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       return new Response(
         JSON.stringify({
           candidates: [{ content: { parts: [{ text: JSON.stringify(sampleAIResponse) }] } }],
@@ -285,6 +297,24 @@ test('Resume analysis (PDF & DOCX), validation, history, getById, and delete wit
     assert.equal(singleRes.status, 200);
     const singleData = await singleRes.json();
     assert.equal(singleData.analysis.sectionScores.skills, 90);
+
+    // Chat requires message and passes resume context when owned by user
+    const emptyChatRes = await fetch(`${baseUrl}/api/resume/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: user1Cookie },
+      body: JSON.stringify({ message: '   ' }),
+    });
+    assert.equal(emptyChatRes.status, 400);
+
+    const chatRes = await fetch(`${baseUrl}/api/resume/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: user1Cookie },
+      body: JSON.stringify({ message: 'How can I improve my score?', resumeId: pdfId }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatData = await chatRes.json();
+    assert.equal(chatData.reply, 'Focus on adding metrics to your experience bullets.');
+    assert.ok(lastChatPrompt.includes('alice-resume.pdf'));
 
     const forbiddenDel = await fetch(`${baseUrl}/api/resume/${pdfId}`, {
       method: 'DELETE',
